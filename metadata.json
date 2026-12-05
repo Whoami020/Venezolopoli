@@ -1,0 +1,6 @@
+{
+  "name": "Venezolopoli",
+  "description": "Juego de mesa multijugador online en tiempo real de compra de propiedades, construcción, alquileres y estrategia inmobiliaria.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

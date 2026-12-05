@@ -1,0 +1,355 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's Venezolopoli profile and lifetime statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "playerName": { "type": "string", "description": "Display name (1..30 chars)." },
+        "favoriteToken": {
+          "type": "string",
+          "enum": ["HAT", "CAR", "DOG", "SHIP", "BOOT", "CROWN", "DIAMOND", "ROCKET", "STAR", "ANCHOR", "TRAIN", "BOLT"],
+          "description": "Preferred board token icon."
+        },
+        "gamesPlayed": { "type": "integer", "description": "Total completed matches." },
+        "gamesWon": { "type": "integer", "description": "Total matches won." },
+        "totalPropertiesAccumulated": { "type": "integer", "description": "Accumulated peak properties across matches." },
+        "totalPlayTimeMillis": { "type": "integer", "description": "Cumulative play duration in ms." },
+        "highestNetWorth": { "type": "integer", "description": "Peak net worth record." },
+        "mapStats": { "type": "object", "description": "Per-BoardTheme summary stats (gamesPlayed, gamesWon, highestNetWorth)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId",
+        "playerName",
+        "favoriteToken",
+        "gamesPlayed",
+        "gamesWon",
+        "totalPropertiesAccumulated",
+        "totalPlayTimeMillis",
+        "highestNetWorth",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OnlineMatch": {
+      "title": "OnlineMatch",
+      "description": "Shared real-time multiplayer Venezolopoli match state across 40, 80, or 150 tiles.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "description": "UID of the match creator." },
+        "roomCode": { "type": "string", "description": "Shareable alphanumeric room code." },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "ACTIVE", "FINISHED"],
+          "description": "Lifecycle status of the room."
+        },
+        "memberUids": { "type": "array", "description": "UIDs of joined players (1..12)." },
+        "lobbyPlayers": { "type": "array", "description": "Roster metadata maps for players waiting in the lobby." },
+        "maxPlayers": { "type": "integer", "description": "Maximum allowed players (2..12)." },
+        "startingCash": { "type": "integer", "description": "Starting arepas per player (500..10000)." },
+        "freeParkingPotEnabled": { "type": "boolean", "description": "Whether alcabala fines accumulate in Free Parking." },
+        "boardTheme": {
+          "type": "string",
+          "enum": ["CLASSIC_40", "CARIBE_60", "VENEZUELA_80", "ANDES_LLANOS_100", "PETROLERO_120", "MEGA_150"],
+          "description": "Selected board map (40, 60, 80, 100, 120, or 150 tiles)."
+        },
+        "limitMode": {
+          "type": "string",
+          "enum": ["FAST", "MEDIUM", "HIGH", "UNLIMITED"],
+          "description": "Arepas win target or unlimited lap-inflation mode."
+        },
+        "turnTimerSeconds": { "type": "integer", "description": "Turn countdown timer in seconds (0 = off, 15, 30, 45)." },
+        "goSalaryBase": { "type": "integer", "description": "Base Salary on passing GO (150, 200, 300, 400)." },
+        "lapInflationEnabled": { "type": "boolean", "description": "Whether post-lap-5 +50 rent/GO inflation applies." },
+        "currentPlayerIndex": { "type": "integer", "description": "Index of active turn player (0..11)." },
+        "turnPhase": {
+          "type": "string",
+          "enum": [
+            "WAITING_FOR_ROLL",
+            "AWAITING_BUY_DECISION",
+            "AUCTION",
+            "CARD_DRAWN",
+            "DEBT_RESOLUTION",
+            "TURN_END",
+            "GAME_OVER"
+          ],
+          "description": "Current turn state machine phase."
+        },
+        "dice1": { "type": "integer", "description": "First die value (1..6)." },
+        "dice2": { "type": "integer", "description": "Second die value (1..6)." },
+        "consecutiveDoubles": { "type": "integer", "description": "Consecutive doubles rolled this turn (0..3)." },
+        "rolledDoublesThisTurn": { "type": "boolean", "description": "Whether current turn rolled doubles." },
+        "freeParkingPot": { "type": "integer", "description": "Accumulated Free Parking pot." },
+        "debtAmount": { "type": "integer", "description": "Outstanding debt amount if in DEBT_RESOLUTION." },
+        "debtCreditorId": { "type": "string", "description": "Creditor UID or empty/omitted for bank." },
+        "winnerId": { "type": "string", "description": "Winning player UID when finished." },
+        "turnCount": { "type": "integer", "description": "Current match turn counter." },
+        "chanceDeckOrder": { "type": "array", "description": "Shuffled Chance deck indices." },
+        "chestDeckOrder": { "type": "array", "description": "Shuffled Community Chest deck indices." },
+        "lastLogMessage": { "type": "string", "description": "Latest match event message." },
+        "pendingCardId": { "type": "string", "description": "Drawn Chance/Chest card ID awaiting confirmation." },
+        "auctionTileIndex": { "type": "integer", "description": "Tile index currently under auction (0..149)." },
+        "auctionCurrentBid": { "type": "integer", "description": "Current highest auction bid." },
+        "auctionHighestBidderId": { "type": "string", "description": "UID of highest bidder." },
+        "auctionActiveBidderIds": { "type": "array", "description": "Remaining bidder UIDs in auction." },
+        "auctionTurnIndex": { "type": "integer", "description": "Current bidder index in auction." },
+        "pendingTradeFromId": { "type": "string", "description": "UID proposing an online property trade." },
+        "pendingTradeToId": { "type": "string", "description": "Recipient UID of the pending trade." },
+        "pendingTradeOfferedTiles": { "type": "array", "description": "Offered tile indices." },
+        "pendingTradeRequestedTiles": { "type": "array", "description": "Requested tile indices." },
+        "pendingTradeOfferedCash": { "type": "integer", "description": "Arepas offered." },
+        "pendingTradeRequestedCash": { "type": "integer", "description": "Arepas requested." },
+        "pendingTradeOfferedJailCards": { "type": "integer", "description": "El Helicoide free cards offered." },
+        "pendingTradeRequestedJailCards": { "type": "integer", "description": "El Helicoide free cards requested." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "hostUid",
+        "roomCode",
+        "status",
+        "memberUids",
+        "lobbyPlayers",
+        "maxPlayers",
+        "startingCash",
+        "freeParkingPotEnabled",
+        "currentPlayerIndex",
+        "turnPhase",
+        "dice1",
+        "dice2",
+        "consecutiveDoubles",
+        "rolledDoublesThisTurn",
+        "freeParkingPot",
+        "debtAmount",
+        "turnCount",
+        "chanceDeckOrder",
+        "chestDeckOrder",
+        "lastLogMessage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchPlayer": {
+      "title": "MatchPlayer",
+      "description": "Real-time player board position, balance, laps, and status inside an online match.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated UID of this player." },
+        "username": { "type": "string", "description": "Display name (1..30 chars)." },
+        "boardPosition": { "type": "integer", "description": "Current board tile index (0..149)." },
+        "balance": { "type": "integer", "description": "Player arepas balance." },
+        "token": {
+          "type": "string",
+          "enum": ["HAT", "CAR", "DOG", "SHIP", "BOOT", "CROWN", "DIAMOND", "ROCKET", "STAR", "ANCHOR", "TRAIN", "BOLT"],
+          "description": "Selected unique board token."
+        },
+        "colorHex": { "type": "integer", "description": "ARGB color integer." },
+        "seatOrder": { "type": "integer", "description": "Turn seat order (0..11)." },
+        "bot": { "type": "boolean", "description": "Whether this seat is controlled by host AI." },
+        "jailed": { "type": "boolean", "description": "Whether the player is in El Helicoide." },
+        "jailTurns": { "type": "integer", "description": "Turns spent in El Helicoide (0..3)." },
+        "jailFreeCards": { "type": "integer", "description": "Sal de El Helicoide Gratis cards held." },
+        "bankrupt": { "type": "boolean", "description": "Whether the player is bankrupt." },
+        "lapsCompleted": { "type": "integer", "description": "Laps completed around the board." },
+        "inactiveTurns": { "type": "integer", "description": "Consecutive timed-out turns (0..2); 2 triggers expulsion." },
+        "expelled": { "type": "boolean", "description": "Whether the player was expelled for inactivity or by the host." },
+        "inventoryCards": { "type": "array", "description": "Keepable InventoryCardType enum names held by the player." },
+        "hasTaxShield": { "type": "boolean", "description": "Whether an Alcabala exemption shield is currently active." },
+        "hasRentShield": { "type": "boolean", "description": "Whether a 50% rent discount shield is currently active." },
+        "memberUids": { "type": "array", "description": "Denormalized match member UIDs for query security." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "username",
+        "boardPosition",
+        "balance",
+        "token",
+        "colorHex",
+        "seatOrder",
+        "jailed",
+        "jailTurns",
+        "jailFreeCards",
+        "bankrupt",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchProperty": {
+      "title": "MatchProperty",
+      "description": "Real-time ownership, building level, and mortgage state of a board property.",
+      "type": "object",
+      "properties": {
+        "tileIndex": { "type": "integer", "description": "Board tile index (0..149)." },
+        "ownerId": { "type": "string", "description": "UID of current owner or omitted if unowned." },
+        "houses": { "type": "integer", "description": "Number of houses (0..4) or hotel (5)." },
+        "mortgaged": { "type": "boolean", "description": "Whether the property is mortgaged." },
+        "memberUids": { "type": "array", "description": "Denormalized match member UIDs for query security." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "tileIndex",
+        "houses",
+        "mortgaged",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchChatMessage": {
+      "title": "MatchChatMessage",
+      "description": "Real-time chat message sent by a match member inside an online room.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "Firebase Auth UID of the sender." },
+        "senderName": { "type": "string", "description": "Display name of the sender (1..30 chars)." },
+        "senderColorHex": { "type": "integer", "description": "ARGB color integer of the sender's token." },
+        "senderToken": {
+          "type": "string",
+          "enum": ["HAT", "CAR", "DOG", "SHIP", "BOOT", "CROWN", "DIAMOND", "ROCKET", "STAR", "ANCHOR", "TRAIN", "BOLT"],
+          "description": "Token icon enum name of the sender."
+        },
+        "text": { "type": "string", "description": "Chat message body (1..280 chars)." },
+        "memberUids": { "type": "array", "description": "Denormalized match member UIDs for query security." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "senderUid",
+        "senderName",
+        "senderColorHex",
+        "senderToken",
+        "text",
+        "memberUids",
+        "createdAt"
+      ]
+    },
+    "PlayerAchievement": {
+      "title": "PlayerAchievement",
+      "description": "Unlocked player milestone achievement persisted per authenticated user (100 milestones).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "achievementKey": {
+          "type": "string",
+          "enum": [
+            "FIRST_PROPERTY", "FIRST_MONOPOLY", "FIRST_HOTEL",
+            "WEALTH_MAGNATE", "FIRST_WIN", "MAX_CASH_VICTORY",
+            "PROPS_2", "PROPS_3", "PROPS_5", "PROPS_8", "PROPS_10",
+            "PROPS_12", "PROPS_15", "PROPS_20", "PROPS_25", "PROPS_30",
+            "FIRST_RAILROAD", "TWO_RAILROADS", "THREE_RAILROADS", "ALL_RAILROADS",
+            "FIRST_UTILITY", "BOTH_UTILITIES", "OWN_ANACO", "OWN_CARACAS_AND_VALENCIA",
+            "TWO_MONOPOLIES", "THREE_MONOPOLIES", "FOUR_MONOPOLIES",
+            "FIRST_HOUSE", "HOUSES_3", "HOUSES_5", "HOUSES_8",
+            "HOUSES_12", "HOUSES_16", "HOUSES_20",
+            "HOTELS_2", "HOTELS_3", "HOTELS_5", "HOTEL_ON_CAPITAL",
+            "CASH_1800", "CASH_2500", "CASH_3500", "CASH_5000",
+            "CASH_7500", "CASH_10000", "CASH_15000",
+            "NET_WORTH_2500", "NET_WORTH_5000", "NET_WORTH_7500",
+            "NET_WORTH_10000", "NET_WORTH_15000", "NET_WORTH_20000", "PHOENIX_RECOVERY",
+            "LAP_1", "LAP_2", "LAP_3", "LAP_5", "LAP_6_INFLATION",
+            "LAP_8", "LAP_10", "LAP_15", "INFINITE_SURVIVOR", "INFINITE_TYCOON",
+            "PLAY_CLASSIC_40", "PLAY_VENEZUELA_80", "PLAY_MEGA_150",
+            "SOLO_ADVENTURE", "CROWDED_TABLE_6", "MEGA_TABLE_8", "GRAND_TABLE_12",
+            "WIN_FAST_3000", "WIN_MEDIUM_5000", "WIN_HIGH_10000",
+            "WIN_VENEZUELA_80", "WIN_MEGA_150",
+            "FIRST_DOUBLES", "DOUBLES_5", "EL_HELICOIDE_VISITOR", "EL_HELICOIDE_BAIL",
+            "EL_HELICOIDE_CARD_EXIT", "EL_HELICOIDE_DOUBLES_EXIT",
+            "ALCABALA_PAYER", "ALCABALA_500", "PARKING_JACKPOT",
+            "FIRST_AUCTION_WIN", "AUCTION_3_WINS", "FIRST_TRADE", "TRADES_3",
+            "FIRST_MORTGAGE", "FIRST_UNMORTGAGE", "CAUSE_BANKRUPTCY",
+            "RENT_COLLECT_100", "RENT_COLLECT_500", "RENT_COLLECT_1500", "RENT_COLLECT_3000",
+            "CARDS_DRAWN_5", "TURN_20", "TURN_50",
+            "CAREER_WINS_3", "CAREER_WINS_5", "CAREER_PROPS_25"
+          ],
+          "description": "Unique milestone identifier matching document ID."
+        },
+        "title": { "type": "string", "description": "Achievement display title (1..60 chars)." },
+        "description": { "type": "string", "description": "Milestone description (1..160 chars)." },
+        "rewardCashRecord": { "type": "integer", "description": "Player cash or net worth at unlock time." },
+        "unlocked": { "type": "boolean", "description": "Whether the achievement is unlocked (true)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "achievementKey",
+        "title",
+        "description",
+        "rewardCashRecord",
+        "unlocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Signed-in global ranking entry synced from user career stats (non-PII display metrics only).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "playerName": { "type": "string", "description": "Display name (1..30 chars)." },
+        "favoriteToken": {
+          "type": "string",
+          "enum": ["HAT", "CAR", "DOG", "SHIP", "BOOT", "CROWN", "DIAMOND", "ROCKET", "STAR", "ANCHOR", "TRAIN", "BOLT"],
+          "description": "Favorite token icon."
+        },
+        "gamesPlayed": { "type": "integer", "description": "Total completed matches." },
+        "gamesWon": { "type": "integer", "description": "Total wins." },
+        "totalPropertiesAccumulated": { "type": "integer", "description": "Total properties accumulated." },
+        "highestNetWorth": { "type": "integer", "description": "Peak net worth record." },
+        "winRatePercent": { "type": "integer", "description": "Win percentage (0..100)." },
+        "mapStats": { "type": "object", "description": "Per-map wins and games played summary." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "playerName",
+        "favoriteToken",
+        "gamesPlayed",
+        "gamesWon",
+        "totalPropertiesAccumulated",
+        "highestNetWorth",
+        "winRatePercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user Venezolopoli profile and stats."
+    },
+    "/users/{userId}/achievements/{achievementId}": {
+      "schema": { "$ref": "#/entities/PlayerAchievement" },
+      "description": "Per-user unlocked milestone achievements."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global signed-in ranking and per-map win summary."
+    },
+    "/online_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/OnlineMatch" },
+      "description": "Real-time multiplayer match room and turn state."
+    },
+    "/online_matches/{matchId}/players/{playerUid}": {
+      "schema": { "$ref": "#/entities/MatchPlayer" },
+      "description": "Real-time player board positions, laps, and balances within a match."
+    },
+    "/online_matches/{matchId}/properties/{tileKey}": {
+      "schema": { "$ref": "#/entities/MatchProperty" },
+      "description": "Real-time property ownership, houses, and mortgages within a match."
+    },
+    "/online_matches/{matchId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/MatchChatMessage" },
+      "description": "Real-time chat messages within an online match room."
+    }
+  }
+}

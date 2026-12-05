@@ -1,0 +1,617 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidToken(token) {
+      return token in [
+        'HAT', 'CAR', 'DOG', 'SHIP', 'BOOT', 'CROWN',
+        'DIAMOND', 'ROCKET', 'STAR', 'ANCHOR', 'TRAIN', 'BOLT'
+      ];
+    }
+
+    function isValidBoardTheme(theme) {
+      return theme in [
+        'CLASSIC_40', 'CARIBE_60', 'VENEZUELA_80',
+        'ANDES_LLANOS_100', 'PETROLERO_120', 'MEGA_150'
+      ];
+    }
+
+    function isValidLimitMode(mode) {
+      return mode in ['FAST', 'MEDIUM', 'HIGH', 'UNLIMITED'];
+    }
+
+    function isValidTurnPhase(phase) {
+      return phase in [
+        'WAITING_FOR_ROLL',
+        'AWAITING_BUY_DECISION',
+        'AUCTION',
+        'CARD_DRAWN',
+        'DEBT_RESOLUTION',
+        'TURN_END',
+        'GAME_OVER'
+      ];
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.playerName is string &&
+             data.playerName.size() >= 1 &&
+             data.playerName.size() <= 30 &&
+             isValidToken(data.favoriteToken) &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 &&
+             data.gamesWon is int && data.gamesWon >= 0 &&
+             data.totalPropertiesAccumulated is int && data.totalPropertiesAccumulated >= 0 &&
+             data.totalPlayTimeMillis is int && data.totalPlayTimeMillis >= 0 &&
+             data.highestNetWorth is int && data.highestNetWorth >= 0 &&
+             (!('mapStats' in data) || (data.mapStats is map && data.mapStats.size() <= 6)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.playerName is string &&
+             data.playerName.size() >= 1 &&
+             data.playerName.size() <= 30 &&
+             isValidToken(data.favoriteToken) &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 &&
+             data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= data.gamesPlayed &&
+             data.totalPropertiesAccumulated is int && data.totalPropertiesAccumulated >= 0 &&
+             data.highestNetWorth is int && data.highestNetWorth >= 0 &&
+             data.winRatePercent is int && data.winRatePercent >= 0 && data.winRatePercent <= 100 &&
+             (!('mapStats' in data) || (data.mapStats is map && data.mapStats.size() <= 6)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchHeader(data) {
+      return isValidId(data.hostUid) &&
+             data.roomCode is string &&
+             data.roomCode.size() >= 4 && data.roomCode.size() <= 16 &&
+             data.roomCode.matches('^[A-Z0-9]+$') &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 12 &&
+             data.startingCash is int && data.startingCash >= 500 && data.startingCash <= 10000 &&
+             data.freeParkingPotEnabled is bool &&
+             (!('boardTheme' in data) || isValidBoardTheme(data.boardTheme)) &&
+             (!('limitMode' in data) || isValidLimitMode(data.limitMode)) &&
+             (!('turnTimerSeconds' in data) || (data.turnTimerSeconds is int && data.turnTimerSeconds in [0, 15, 30, 45])) &&
+             (!('goSalaryBase' in data) || (data.goSalaryBase is int && data.goSalaryBase in [150, 200, 300, 400])) &&
+             (!('lapInflationEnabled' in data) || data.lapInflationEnabled is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMatchAuctionFields(data) {
+      let auctionTileIndex = data.get('auctionTileIndex', null);
+      let auctionCurrentBid = data.get('auctionCurrentBid', null);
+      let auctionHighestBidderId = data.get('auctionHighestBidderId', null);
+      let auctionActiveBidderIds = data.get('auctionActiveBidderIds', null);
+      let auctionTurnIndex = data.get('auctionTurnIndex', null);
+      return (auctionTileIndex == null || (auctionTileIndex is int && auctionTileIndex >= 0 && auctionTileIndex <= 149)) &&
+             (auctionCurrentBid == null || (auctionCurrentBid is int && auctionCurrentBid >= 0)) &&
+             (auctionHighestBidderId == null || (auctionHighestBidderId is string && auctionHighestBidderId.size() <= 128)) &&
+             (auctionActiveBidderIds == null || (auctionActiveBidderIds is list && auctionActiveBidderIds.size() <= 12)) &&
+             (auctionTurnIndex == null || (auctionTurnIndex is int && auctionTurnIndex >= 0 && auctionTurnIndex <= 11));
+    }
+
+    function isValidMatchTradeFields(data) {
+      let tradeFromId = data.get('pendingTradeFromId', null);
+      let tradeToId = data.get('pendingTradeToId', null);
+      let tradeOfferedTiles = data.get('pendingTradeOfferedTiles', null);
+      let tradeRequestedTiles = data.get('pendingTradeRequestedTiles', null);
+      let tradeOfferedCash = data.get('pendingTradeOfferedCash', null);
+      let tradeRequestedCash = data.get('pendingTradeRequestedCash', null);
+      let tradeOfferedJailCards = data.get('pendingTradeOfferedJailCards', null);
+      let tradeRequestedJailCards = data.get('pendingTradeRequestedJailCards', null);
+      return (tradeFromId == null || (tradeFromId is string && tradeFromId.size() <= 128)) &&
+             (tradeToId == null || (tradeToId is string && tradeToId.size() <= 128)) &&
+             (tradeOfferedTiles == null || (tradeOfferedTiles is list && tradeOfferedTiles.size() <= 150)) &&
+             (tradeRequestedTiles == null || (tradeRequestedTiles is list && tradeRequestedTiles.size() <= 150)) &&
+             (tradeOfferedCash == null || (tradeOfferedCash is int && tradeOfferedCash >= 0)) &&
+             (tradeRequestedCash == null || (tradeRequestedCash is int && tradeRequestedCash >= 0)) &&
+             (tradeOfferedJailCards == null || (tradeOfferedJailCards is int && tradeOfferedJailCards >= 0 && tradeOfferedJailCards <= 4)) &&
+             (tradeRequestedJailCards == null || (tradeRequestedJailCards is int && tradeRequestedJailCards >= 0 && tradeRequestedJailCards <= 4));
+    }
+
+    function isValidMatchMutableState(data) {
+      let debtCreditorId = data.get('debtCreditorId', null);
+      let winnerId = data.get('winnerId', null);
+      let pendingCardId = data.get('pendingCardId', null);
+      return data.status in ['WAITING', 'ACTIVE', 'FINISHED'] &&
+             data.memberUids is list &&
+             data.memberUids.size() >= 1 && data.memberUids.size() <= data.maxPlayers &&
+             data.hostUid in data.memberUids &&
+             data.lobbyPlayers is list &&
+             data.lobbyPlayers.size() >= 1 && data.lobbyPlayers.size() <= 12 &&
+             data.currentPlayerIndex is int && data.currentPlayerIndex >= 0 && data.currentPlayerIndex <= 11 &&
+             isValidTurnPhase(data.turnPhase) &&
+             data.dice1 is int && data.dice1 >= 1 && data.dice1 <= 6 &&
+             data.dice2 is int && data.dice2 >= 1 && data.dice2 <= 6 &&
+             data.consecutiveDoubles is int && data.consecutiveDoubles >= 0 && data.consecutiveDoubles <= 3 &&
+             data.rolledDoublesThisTurn is bool &&
+             data.freeParkingPot is int && data.freeParkingPot >= 0 &&
+             data.debtAmount is int && data.debtAmount >= 0 &&
+             (debtCreditorId == null || (debtCreditorId is string && debtCreditorId.size() <= 128)) &&
+             (winnerId == null || (winnerId is string && winnerId.size() <= 128)) &&
+             data.turnCount is int && data.turnCount >= 1 &&
+             data.chanceDeckOrder is list && data.chanceDeckOrder.size() <= 20 &&
+             data.chestDeckOrder is list && data.chestDeckOrder.size() <= 20 &&
+             data.lastLogMessage is string && data.lastLogMessage.size() <= 240 &&
+             (pendingCardId == null || (pendingCardId is string && pendingCardId.size() <= 64)) &&
+             isValidMatchAuctionFields(data) &&
+             isValidMatchTradeFields(data) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isImmutableMatchHeader(data, prev) {
+      return data.hostUid == prev.hostUid &&
+             data.roomCode == prev.roomCode &&
+             data.maxPlayers == prev.maxPlayers &&
+             data.startingCash == prev.startingCash &&
+             data.freeParkingPotEnabled == prev.freeParkingPotEnabled &&
+             (!('boardTheme' in prev) || data.boardTheme == prev.boardTheme) &&
+             (!('limitMode' in prev) || data.limitMode == prev.limitMode) &&
+             (!('turnTimerSeconds' in prev) || data.turnTimerSeconds == prev.turnTimerSeconds) &&
+             (!('goSalaryBase' in prev) || data.goSalaryBase == prev.goSalaryBase) &&
+             (!('lapInflationEnabled' in prev) || data.lapInflationEnabled == prev.lapInflationEnabled) &&
+             data.createdAt == prev.createdAt;
+    }
+
+    function isJoinMatchAction(data, prev) {
+      return data.status == 'WAITING' &&
+             request.auth.uid in data.memberUids &&
+             !(request.auth.uid in prev.memberUids) &&
+             data.memberUids.size() == prev.memberUids.size() + 1 &&
+             data.memberUids.hasAll(prev.memberUids) &&
+             data.lobbyPlayers.size() == prev.lobbyPlayers.size() + 1 &&
+             data.lobbyPlayers.size() <= data.maxPlayers &&
+             data.diff(prev).affectedKeys().hasOnly(['memberUids', 'lobbyPlayers', 'lastLogMessage', 'updatedAt']);
+    }
+
+    function isKickLobbyPlayerAction(data, prev) {
+      return data.status == 'WAITING' &&
+             request.auth.uid == prev.hostUid &&
+             data.hostUid == prev.hostUid &&
+             data.hostUid in data.memberUids &&
+             data.memberUids.size() >= 1 &&
+             data.memberUids.size() == prev.memberUids.size() - 1 &&
+             prev.memberUids.hasAll(data.memberUids) &&
+             data.lobbyPlayers.size() == prev.lobbyPlayers.size() - 1 &&
+             data.diff(prev).affectedKeys().hasOnly(['memberUids', 'lobbyPlayers', 'lastLogMessage', 'updatedAt']);
+    }
+
+    function isManageLobbyBotsAction(data, prev) {
+      return data.status == 'WAITING' &&
+             request.auth.uid == prev.hostUid &&
+             data.hostUid == prev.hostUid &&
+             data.memberUids == prev.memberUids &&
+             data.lobbyPlayers.size() >= 1 &&
+             data.lobbyPlayers.size() <= data.maxPlayers &&
+             data.diff(prev).affectedKeys().hasOnly(['lobbyPlayers', 'lastLogMessage', 'updatedAt']);
+    }
+
+    function isStartMatchAction(data, prev) {
+      return data.status == 'ACTIVE' &&
+             request.auth.uid == prev.hostUid &&
+             data.memberUids == prev.memberUids &&
+             (data.memberUids.size() >= 2 || data.lobbyPlayers.size() >= 2) &&
+             data.diff(prev).affectedKeys().hasOnly([
+               'status', 'turnPhase', 'currentPlayerIndex', 'turnCount',
+               'chanceDeckOrder', 'chestDeckOrder', 'lastLogMessage', 'updatedAt'
+             ]);
+    }
+
+    function isSyncMatchStateAction(data, prev) {
+      return data.status in ['ACTIVE', 'FINISHED'] &&
+             request.auth.uid in prev.memberUids &&
+             data.memberUids == prev.memberUids &&
+             data.diff(prev).affectedKeys().hasOnly([
+               'status', 'currentPlayerIndex', 'turnPhase', 'dice1', 'dice2',
+               'consecutiveDoubles', 'rolledDoublesThisTurn', 'freeParkingPot',
+               'debtAmount', 'debtCreditorId', 'winnerId', 'turnCount',
+               'chanceDeckOrder', 'chestDeckOrder', 'lastLogMessage',
+               'pendingCardId', 'auctionTileIndex', 'auctionCurrentBid',
+               'auctionHighestBidderId', 'auctionActiveBidderIds',
+               'auctionTurnIndex',
+               'pendingTradeFromId', 'pendingTradeToId',
+               'pendingTradeOfferedTiles', 'pendingTradeRequestedTiles',
+               'pendingTradeOfferedCash', 'pendingTradeRequestedCash',
+               'pendingTradeOfferedJailCards', 'pendingTradeRequestedJailCards',
+               'updatedAt'
+             ]);
+    }
+
+    function isValidMatchPlayerExtras(data) {
+      return (!('bot' in data) || data.bot is bool) &&
+             (!('inactiveTurns' in data) || (data.inactiveTurns is int && data.inactiveTurns >= 0 && data.inactiveTurns <= 2)) &&
+             (!('expelled' in data) || data.expelled is bool) &&
+             (!('inventoryCards' in data) || (data.inventoryCards is list && data.inventoryCards.size() <= 16)) &&
+             (!('hasTaxShield' in data) || data.hasTaxShield is bool) &&
+             (!('hasRentShield' in data) || data.hasRentShield is bool);
+    }
+
+    function isValidMatchPlayer(data, playerUid) {
+      return isValidId(data.userId) &&
+             data.userId == playerUid &&
+             data.username is string &&
+             data.username.size() >= 1 && data.username.size() <= 30 &&
+             data.boardPosition is int && data.boardPosition >= 0 && data.boardPosition <= 149 &&
+             data.balance is int && data.balance >= -100000 &&
+             isValidToken(data.token) &&
+             data.colorHex is int &&
+             data.seatOrder is int && data.seatOrder >= 0 && data.seatOrder <= 11 &&
+             data.jailed is bool &&
+             data.jailTurns is int && data.jailTurns >= 0 && data.jailTurns <= 3 &&
+             data.jailFreeCards is int && data.jailFreeCards >= 0 && data.jailFreeCards <= 4 &&
+             data.bankrupt is bool &&
+             (!('lapsCompleted' in data) || (data.lapsCompleted is int && data.lapsCompleted >= 0)) &&
+             isValidMatchPlayerExtras(data) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 12 &&
+             (data.userId in data.memberUids ||
+              (data.get('bot', false) == true && data.userId.matches('^bot_[a-zA-Z0-9_]+$'))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchProperty(data) {
+      return data.tileIndex is int && data.tileIndex >= 0 && data.tileIndex <= 149 &&
+             (!('ownerId' in data) || data.ownerId == null || (data.ownerId is string && data.ownerId.size() <= 128)) &&
+             data.houses is int && data.houses >= 0 && data.houses <= 5 &&
+             data.mortgaged is bool &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 12 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessageCreate(data, matchId) {
+      let parentMatch = get(/databases/$(database)/documents/online_matches/$(matchId)).data;
+      return data.keys().hasAll([
+               'senderUid', 'senderName', 'senderColorHex', 'senderToken',
+               'text', 'memberUids', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'senderUid', 'senderName', 'senderColorHex', 'senderToken',
+               'text', 'memberUids', 'createdAt'
+             ]) &&
+             isValidId(data.senderUid) &&
+             data.senderUid == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 30 &&
+             data.senderColorHex is int &&
+             isValidToken(data.senderToken) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 280 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             parentMatch.status in ['WAITING', 'ACTIVE'] &&
+             request.auth.uid in parentMatch.memberUids &&
+             data.memberUids is list &&
+             data.memberUids == parentMatch.memberUids;
+    }
+
+    function isValidAchievementType(key) {
+      return key in [
+        'FIRST_PROPERTY', 'FIRST_MONOPOLY', 'FIRST_HOTEL',
+        'WEALTH_MAGNATE', 'FIRST_WIN', 'MAX_CASH_VICTORY',
+        'PROPS_2', 'PROPS_3', 'PROPS_5', 'PROPS_8', 'PROPS_10',
+        'PROPS_12', 'PROPS_15', 'PROPS_20', 'PROPS_25', 'PROPS_30',
+        'FIRST_RAILROAD', 'TWO_RAILROADS', 'THREE_RAILROADS', 'ALL_RAILROADS',
+        'FIRST_UTILITY', 'BOTH_UTILITIES', 'OWN_ANACO', 'OWN_CARACAS_AND_VALENCIA',
+        'TWO_MONOPOLIES', 'THREE_MONOPOLIES', 'FOUR_MONOPOLIES',
+        'FIRST_HOUSE', 'HOUSES_3', 'HOUSES_5', 'HOUSES_8',
+        'HOUSES_12', 'HOUSES_16', 'HOUSES_20',
+        'HOTELS_2', 'HOTELS_3', 'HOTELS_5', 'HOTEL_ON_CAPITAL',
+        'CASH_1800', 'CASH_2500', 'CASH_3500', 'CASH_5000',
+        'CASH_7500', 'CASH_10000', 'CASH_15000',
+        'NET_WORTH_2500', 'NET_WORTH_5000', 'NET_WORTH_7500',
+        'NET_WORTH_10000', 'NET_WORTH_15000', 'NET_WORTH_20000', 'PHOENIX_RECOVERY',
+        'LAP_1', 'LAP_2', 'LAP_3', 'LAP_5', 'LAP_6_INFLATION',
+        'LAP_8', 'LAP_10', 'LAP_15', 'INFINITE_SURVIVOR', 'INFINITE_TYCOON',
+        'PLAY_CLASSIC_40', 'PLAY_VENEZUELA_80', 'PLAY_MEGA_150',
+        'SOLO_ADVENTURE', 'CROWDED_TABLE_6', 'MEGA_TABLE_8', 'GRAND_TABLE_12',
+        'WIN_FAST_3000', 'WIN_MEDIUM_5000', 'WIN_HIGH_10000',
+        'WIN_VENEZUELA_80', 'WIN_MEGA_150',
+        'FIRST_DOUBLES', 'DOUBLES_5', 'EL_HELICOIDE_VISITOR', 'EL_HELICOIDE_BAIL',
+        'EL_HELICOIDE_CARD_EXIT', 'EL_HELICOIDE_DOUBLES_EXIT',
+        'ALCABALA_PAYER', 'ALCABALA_500', 'PARKING_JACKPOT',
+        'FIRST_AUCTION_WIN', 'AUCTION_3_WINS', 'FIRST_TRADE', 'TRADES_3',
+        'FIRST_MORTGAGE', 'FIRST_UNMORTGAGE', 'CAUSE_BANKRUPTCY',
+        'RENT_COLLECT_100', 'RENT_COLLECT_500', 'RENT_COLLECT_1500', 'RENT_COLLECT_3000',
+        'CARDS_DRAWN_5', 'TURN_20', 'TURN_50',
+        'CAREER_WINS_3', 'CAREER_WINS_5', 'CAREER_PROPS_25'
+      ];
+    }
+
+    function isValidAchievement(data, userId, achievementId) {
+      return isValidId(data.userId) &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             isValidAchievementType(data.achievementKey) &&
+             data.achievementKey == achievementId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 160 &&
+             data.rewardCashRecord is int && data.rewardCashRecord >= 0 &&
+             data.unlocked is bool && data.unlocked == true &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 1. Per-user profile & statistics
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.keys().hasAll([
+                         'userId', 'playerName', 'favoriteToken',
+                         'gamesPlayed', 'gamesWon', 'totalPropertiesAccumulated',
+                         'totalPlayTimeMillis', 'highestNetWorth',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'playerName', 'favoriteToken',
+                         'gamesPlayed', 'gamesWon', 'totalPropertiesAccumulated',
+                         'totalPlayTimeMillis', 'highestNetWorth', 'mapStats',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(request.resource.data);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(request.resource.data) &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'playerName', 'favoriteToken',
+                         'gamesPlayed', 'gamesWon', 'totalPropertiesAccumulated',
+                         'totalPlayTimeMillis', 'highestNetWorth', 'mapStats', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // 1a. Per-user unlocked milestone achievements
+      match /achievements/{achievementId} {
+        allow get, list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(achievementId) &&
+                         request.auth.uid == userId &&
+                         request.resource.data.keys().hasAll([
+                           'userId', 'achievementKey', 'title', 'description',
+                           'rewardCashRecord', 'unlocked', 'createdAt', 'updatedAt'
+                         ]) &&
+                         request.resource.data.keys().hasOnly([
+                           'userId', 'achievementKey', 'title', 'description',
+                           'rewardCashRecord', 'unlocked', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAchievement(request.resource.data, userId, achievementId);
+
+        allow update, delete: if false;
+      }
+    }
+
+    // 1b. Global signed-in ranking & per-map leaderboard summary (non-PII display metrics)
+    match /leaderboard/{userId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       request.resource.data.keys().hasAll([
+                         'userId', 'playerName', 'favoriteToken',
+                         'gamesPlayed', 'gamesWon', 'totalPropertiesAccumulated',
+                         'highestNetWorth', 'winRatePercent',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'playerName', 'favoriteToken',
+                         'gamesPlayed', 'gamesWon', 'totalPropertiesAccumulated',
+                         'highestNetWorth', 'winRatePercent', 'mapStats',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(request.resource.data, userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidLeaderboardEntry(request.resource.data, userId) &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'playerName', 'favoriteToken',
+                         'gamesPlayed', 'gamesWon', 'totalPropertiesAccumulated',
+                         'highestNetWorth', 'winRatePercent', 'mapStats', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Shared real-time multiplayer matches
+    match /online_matches/{matchId} {
+      allow get: if isSignedIn() &&
+                    isValidId(matchId) &&
+                    (request.auth.uid in resource.data.memberUids || resource.data.status == 'WAITING');
+
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       request.resource.data.hostUid == request.auth.uid &&
+                       request.resource.data.status == 'WAITING' &&
+                       request.resource.data.memberUids.size() == 1 &&
+                       request.resource.data.keys().hasAll([
+                         'hostUid', 'roomCode', 'status', 'memberUids', 'lobbyPlayers',
+                         'maxPlayers', 'startingCash', 'freeParkingPotEnabled',
+                         'currentPlayerIndex', 'turnPhase', 'dice1', 'dice2',
+                         'consecutiveDoubles', 'rolledDoublesThisTurn',
+                         'freeParkingPot', 'debtAmount', 'turnCount',
+                         'chanceDeckOrder', 'chestDeckOrder', 'lastLogMessage',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.keys().hasOnly([
+                         'hostUid', 'roomCode', 'status', 'memberUids', 'lobbyPlayers',
+                         'maxPlayers', 'startingCash', 'freeParkingPotEnabled',
+                         'boardTheme', 'limitMode',
+                         'turnTimerSeconds', 'goSalaryBase', 'lapInflationEnabled',
+                         'currentPlayerIndex', 'turnPhase', 'dice1', 'dice2',
+                         'consecutiveDoubles', 'rolledDoublesThisTurn',
+                         'freeParkingPot', 'debtAmount', 'debtCreditorId', 'winnerId',
+                         'turnCount', 'chanceDeckOrder', 'chestDeckOrder', 'lastLogMessage',
+                         'pendingCardId', 'auctionTileIndex', 'auctionCurrentBid',
+                         'auctionHighestBidderId', 'auctionActiveBidderIds', 'auctionTurnIndex',
+                         'pendingTradeFromId', 'pendingTradeToId',
+                         'pendingTradeOfferedTiles', 'pendingTradeRequestedTiles',
+                         'pendingTradeOfferedCash', 'pendingTradeRequestedCash',
+                         'pendingTradeOfferedJailCards', 'pendingTradeRequestedJailCards',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMatchHeader(request.resource.data) &&
+                       isValidMatchMutableState(request.resource.data);
+
+      allow update: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       resource.data.status in ['WAITING', 'ACTIVE'] &&
+                       isImmutableMatchHeader(request.resource.data, resource.data) &&
+                       ((resource.data.status == 'WAITING' &&
+                         (isJoinMatchAction(request.resource.data, resource.data) ||
+                          isKickLobbyPlayerAction(request.resource.data, resource.data) ||
+                          isManageLobbyBotsAction(request.resource.data, resource.data) ||
+                          isStartMatchAction(request.resource.data, resource.data))) ||
+                        (resource.data.status == 'ACTIVE' &&
+                         isSyncMatchStateAction(request.resource.data, resource.data))) &&
+                       isValidMatchMutableState(request.resource.data);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       request.auth.uid == resource.data.hostUid &&
+                       resource.data.status == 'WAITING';
+
+      // 2a. Player positions, balances & turn status inside a match
+      match /players/{playerUid} {
+        allow get: if isSignedIn() &&
+                      isValidId(matchId) &&
+                      isValidId(playerUid) &&
+                      request.auth.uid in resource.data.memberUids;
+
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(playerUid) &&
+                         request.resource.data.keys().hasAll([
+                           'userId', 'username', 'boardPosition', 'balance',
+                           'token', 'colorHex', 'seatOrder', 'jailed',
+                           'jailTurns', 'jailFreeCards', 'bankrupt',
+                           'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         request.resource.data.keys().hasOnly([
+                           'userId', 'username', 'boardPosition', 'balance',
+                           'token', 'colorHex', 'seatOrder', 'bot', 'jailed',
+                           'jailTurns', 'jailFreeCards', 'bankrupt', 'lapsCompleted',
+                           'inactiveTurns', 'expelled', 'inventoryCards', 'hasTaxShield', 'hasRentShield',
+                           'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMatchPlayer(request.resource.data, playerUid) &&
+                         getAfter(/databases/$(database)/documents/online_matches/$(matchId)).data.hostUid == request.auth.uid &&
+                         getAfter(/databases/$(database)/documents/online_matches/$(matchId)).data.status == 'ACTIVE' &&
+                         request.resource.data.memberUids == getAfter(/databases/$(database)/documents/online_matches/$(matchId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(playerUid) &&
+                         isValidMatchPlayer(request.resource.data, playerUid) &&
+                         request.auth.uid in resource.data.memberUids &&
+                         request.resource.data.memberUids == resource.data.memberUids &&
+                         request.resource.data.userId == resource.data.userId &&
+                         request.resource.data.seatOrder == resource.data.seatOrder &&
+                         request.resource.data.createdAt == resource.data.createdAt &&
+                         get(/databases/$(database)/documents/online_matches/$(matchId)).data.status == 'ACTIVE' &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'username', 'boardPosition', 'balance', 'token',
+                           'jailed', 'jailTurns', 'jailFreeCards', 'bankrupt', 'lapsCompleted',
+                           'inactiveTurns', 'expelled', 'inventoryCards', 'hasTaxShield', 'hasRentShield',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if false;
+      }
+
+      // 2b. Property ownership, houses/hotels & mortgages inside a match
+      match /properties/{tileKey} {
+        allow get: if isSignedIn() &&
+                      isValidId(matchId) &&
+                      isValidId(tileKey) &&
+                      request.auth.uid in resource.data.memberUids;
+
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(tileKey) &&
+                         request.resource.data.keys().hasAll([
+                           'tileIndex', 'houses', 'mortgaged',
+                           'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         request.resource.data.keys().hasOnly([
+                           'tileIndex', 'ownerId', 'houses', 'mortgaged',
+                           'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMatchProperty(request.resource.data) &&
+                         getAfter(/databases/$(database)/documents/online_matches/$(matchId)).data.hostUid == request.auth.uid &&
+                         getAfter(/databases/$(database)/documents/online_matches/$(matchId)).data.status == 'ACTIVE' &&
+                         request.resource.data.memberUids == getAfter(/databases/$(database)/documents/online_matches/$(matchId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(tileKey) &&
+                         isValidMatchProperty(request.resource.data) &&
+                         request.auth.uid in resource.data.memberUids &&
+                         request.resource.data.memberUids == resource.data.memberUids &&
+                         request.resource.data.tileIndex == resource.data.tileIndex &&
+                         request.resource.data.createdAt == resource.data.createdAt &&
+                         get(/databases/$(database)/documents/online_matches/$(matchId)).data.status == 'ACTIVE' &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'ownerId', 'houses', 'mortgaged', 'updatedAt'
+                         ]);
+
+        allow delete: if false;
+      }
+
+      // 2c. Real-time in-match chat messages (immutable, member-scoped)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(matchId) &&
+                      isValidId(messageId) &&
+                      request.auth.uid in resource.data.memberUids;
+
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(messageId) &&
+                         isValidChatMessageCreate(request.resource.data, matchId);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
